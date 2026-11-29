@@ -3,9 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <script>
-/* 紹介リンク（?ref=）で来た方は、今の予約ページへ紹介コードごと移す（2026-11-19：9/30の締め切り後も紹介パートナーのリンクが使えるように） */
+/* 9/30 でキャンペーンは終わり。締め切り後に来た方は全員、今の予約ページへ移す（紹介リンク ?ref= は紹介コードごと）。
+   2026-11-19：紹介リンクだけ移す形 → 2026-11-30：終わったキャンペーンの値段を見せないよう、全員を移す形に。 */
 (function(){try{var q=new URLSearchParams(location.search),r=(q.get("ref")||"").trim();
-if(r&&new Date()>new Date("2026-09-30T23:59:59+09:00")){location.replace("https://miumiumiu4.github.io/arigatou-booking/welcome/?ref="+encodeURIComponent(r.slice(0,30)));}}catch(e){}})();
+if(new Date()>new Date("2026-09-30T23:59:59+09:00")){location.replace("https://arigatou-booking.pages.dev/welcome/"+(r?"?ref="+encodeURIComponent(r.slice(0,30)):""));}}catch(e){}})();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>読者限定 エアコンクリーニング1台6,000円｜ありがとうエアコンお掃除専門店</title>
@@ -213,7 +214,7 @@ if(r&&new Date()>new Date("2026-09-30T23:59:59+09:00")){location.replace("https:
   <p class="sub">RESERVE</p>
   <h2>台数を選んで、そのまま予約</h2>
   <p class="note" style="text-align:center;margin:0 0 16px">概算が出ます。入力は最後にまとめて。</p>
-  <div id="closed" class="closed" style="display:none">今回の読者限定予約は9月30日で終了しました。ありがとうございました。<br><a href="https://miumiumiu4.github.io/arigatou-booking/welcome/">今のご予約はこちら →</a></div>
+  <div id="closed" class="closed" style="display:none">今回の読者限定予約は9月30日で終了しました。ありがとうございました。<br><a href="https://arigatou-booking.pages.dev/welcome/">今のご予約はこちら →</a></div>
 
   <div class="card" id="wiz">
     <div class="steps">
@@ -331,7 +332,8 @@ if(r&&new Date()>new Date("2026-09-30T23:59:59+09:00")){location.replace("https:
 </section>
 
 <!-- ===== 口コミ ===== -->
-<section class="voice" style="padding-top:0">
+<!-- 2026-11-30：本物の口コミが届くまで、この欄ごと隠す（「【口コミ◯をここに】」がお客様に見えないように）。届いたら display:none を消して差し替え -->
+<section class="voice" style="padding-top:0;display:none">
   <p class="sub">VOICE</p>
   <h2>お客様の声</h2>
   <p class="note" style="text-align:center;margin:0 0 16px">グループ口コミ 30,000件以上の中から</p>
