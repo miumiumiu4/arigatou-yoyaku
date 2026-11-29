@@ -473,13 +473,16 @@ render();
 $("#f").addEventListener("submit", async e => {
   e.preventDefault();
   const btn = $("#submit"), msg = $("#msg"), c = calc();
+  // 開いたまま締め切りを過ぎた画面からは送らない（GAS 側でも同じ締め切りで断る）
+  if (new Date() > new Date(CONFIG.DEADLINE)) { $("#closed").style.display = "block"; $("#wiz").style.display = "none"; $("#closed").scrollIntoView({behavior:"smooth"}); return; }
   const data = Object.fromEntries(new FormData($("#f")).entries());
   Object.assign(data, {
     units: st.units, auto_units: st.auto, set3: st.set3 ? 1 : 0, set3_units: st.set3,
     coat_units: st.coat, outdoor_units: st.outdoor, drain_units: st.drain,
     breakdown: c.lines.map(l=>l.name+"="+yen(l.amount)+"円").join(" / "),
     items: c.lines.flatMap(l=>l.items),
-    total: c.total, normal_total: c.normal, submitted_at: new Date().toISOString(), page: location.href
+    total: c.total, normal_total: c.normal, submitted_at: new Date().toISOString(), page: location.href,
+    campaign: "reader"
   });
   btn.disabled = true; btn.textContent = "送信中…"; msg.className="msg";
   try {
