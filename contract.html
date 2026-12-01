@@ -20,6 +20,7 @@
   button{border:0;border-radius:10px;padding:13px 18px;font:inherit;font-weight:700;cursor:pointer}
   .primary{background:var(--or);color:#fff;width:100%;font-size:16px;margin-top:8px} .primary:disabled{opacity:.5}
   .ghost{background:var(--or-soft);color:var(--or)}
+  .vctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px} .vctl button{padding:6px 10px;font-size:13px} .vctl .on{background:var(--or);color:#fff}
   .contract{white-space:pre-wrap;background:#fdfbf8;border:1px solid var(--line);border-radius:10px;padding:14px;font-size:14px;max-height:420px;overflow:auto}
   canvas{width:100%;height:170px;border:2px dashed #e3b997;border-radius:10px;background:#fff;touch-action:none;display:block}
   .note{font-size:12px;color:var(--muted)} .err{color:var(--warn);font-weight:600;margin-top:10px;display:none}
@@ -126,12 +127,23 @@
     <div class="contract" id="sBody"></div>
     <p class="note">甲の署名：<br><img id="sSigA" class="sigimg" alt=""></p>
   </div>
-  <!-- 契約書の読み上げ動画（CONFIG.VIDEOS にある契約書のときだけ出す。最後まで見ると署名ボタンが押せる） -->
+  <!-- 契約書の読み上げ動画（CONFIG.VIDEOS にある契約書のときだけ出す。見るかどうかは任意。倍速・飛ばし見ができ、見終わらなくても署名できる） -->
   <div class="card hide" id="videoBox">
     <h2>契約書の読み上げ動画</h2>
-    <p class="note">代表の三浦が契約書を読み上げています。<b>最後まで見ると、下の署名ボタンが押せるようになります。</b>（倍速再生でも大丈夫です）</p>
+    <p class="note">代表の三浦が契約書を読み上げています。倍速や飛ばし見で大丈夫です。<b>面談などで読み上げを聞いた方は、見なくてもそのまま下で署名できます。</b></p>
     <div style="position:relative;padding-top:56.25%;background:#000;border-radius:10px;overflow:hidden"><div id="ytPlayer" style="position:absolute;inset:0"></div></div>
-    <p class="note" id="videoStatus">再生ボタンを押してください。</p>
+    <div class="vctl" id="videoCtl">
+      <span class="note">速さ</span>
+      <button class="ghost" type="button" data-rate="1">1倍</button>
+      <button class="ghost" type="button" data-rate="1.5">1.5倍</button>
+      <button class="ghost" type="button" data-rate="2">2倍</button>
+      <span class="note">飛ばす</span>
+      <button class="ghost" type="button" data-skip="-10">10秒もどる</button>
+      <button class="ghost" type="button" data-skip="30">30秒すすむ</button>
+      <button class="ghost" type="button" data-skip="60">1分すすむ</button>
+      <button class="ghost" type="button" data-skip="300">5分すすむ</button>
+    </div>
+    <p class="note" id="videoStatus">再生ボタンを押してください。見ずに署名へ進むこともできます。</p>
   </div>
   <!-- 重要事項の個別確認（本文にその条項があるものだけ出す） -->
   <div class="card hide" id="keyBox">
@@ -319,7 +331,7 @@ async function initSign(id, t){
       });
     }
     initPad("padB","B");
-    const videoRequired = setupVideo(j.title);   // 動画がある契約書なら、最後まで見るまで署名できない
+    const videoRequired = setupVideo(j.title);   // 動画がある契約書なら出す（見るかどうかは任意。見終わったかは記録に残す）
     let videoDone = !videoRequired, videoEndedAt = "";
     window.__videoDone = () => { videoDone = true; videoEndedAt = new Date().toISOString(); };
     // 大事なところの個別確認
@@ -337,14 +349,13 @@ async function initSign(id, t){
     };
     $("btnSign").onclick = async () => {
       showErr("errSign","");
-      if(!videoDone) return showErr("errSign","先に読み上げ動画を最後まで見てください");
       if([...document.querySelectorAll(".kp")].some(x => !x.checked)) return showErr("errSign","「大事なところの確認」をすべてチェックしてください");
       if(!/^\d{6}$/.test($("otp").value.trim())) return showErr("errSign","メールに届いた6桁の確認コードを入力してください（まだなら「確認コードをメールで送る」を押してください）");
       if(!pads.B.drawn) return showErr("errSign","署名を書いてください");
       if(!$("agree").checked) return showErr("errSign","同意にチェックしてください");
       const btn = $("btnSign"); btn.disabled = true; btn.textContent = "署名中…（書面の作成に数十秒かかります）";
       try{
-        const vidKey = Object.keys(CONFIG.VIDEOS || {}).find(k => String(j.title || "").includes(k));
+        const vidKey = Object.keys(CONFIG.VIDEOS || {}).find(k => String(j.title || "") === k);
         const shownHash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(j.body))))].map(b => b.toString(16).padStart(2, "0")).join("");
         const r = await post({kind:"contract_sign", id, t, agree:true, otp: $("otp").value.trim(), consents: points, shownHash,
           video: { required: videoRequired, watched: videoDone, endedAt: videoEndedAt, id: vidKey ? CONFIG.VIDEOS[vidKey] : "" },
@@ -358,19 +369,29 @@ async function initSign(id, t){
   }catch(e){ $("sign").classList.add("hide"); $("fatal").textContent = "⚠ " + e.message; $("fatal").classList.remove("hide"); }
 }
 
-/* ---------- 読み上げ動画（YouTube IFrame API）。最後まで再生されたら署名ボタンを有効にする ---------- */
+/* ---------- 読み上げ動画（YouTube IFrame API）。署名は動画を見なくてもできる。最後まで見たかは記録する ---------- */
 function setupVideo(title){
   if (String(title || "").includes("個別条件")) return false;   // 人ごとに文面を直した契約は、全員用の動画と内容が違うので出さない
-  const key = Object.keys(CONFIG.VIDEOS || {}).find(k => String(title || "").includes(k));
+  // 題名がぴったり同じ契約書だけに出す（「〜 業務委託契約書（橋口家）」のような別の契約書に、全員用の動画を出さない）
+  const key = Object.keys(CONFIG.VIDEOS || {}).find(k => String(title || "") === k);
   if(!key) return false;
   const vid = CONFIG.VIDEOS[key];
   $("videoBox").classList.remove("hide");
-  const btn = $("btnSign"); btn.disabled = true; btn.textContent = "動画を最後まで見ると署名できます";
   const ready = () => {
-    new YT.Player("ytPlayer", { videoId: vid, playerVars: { rel: 0, modestbranding: 1, playsinline: 1 }, events: {
+    const player = new YT.Player("ytPlayer", { videoId: vid, playerVars: { rel: 0, modestbranding: 1, playsinline: 1 }, events: {
+      onReady: () => {
+        document.querySelectorAll("#videoCtl [data-rate]").forEach(b => b.onclick = () => {
+          const r = Number(b.dataset.rate); player.setPlaybackRate(r);
+          document.querySelectorAll("#videoCtl [data-rate]").forEach(x => x.classList.toggle("on", x === b));
+        });
+        document.querySelectorAll("#videoCtl [data-skip]").forEach(b => b.onclick = () => {
+          const to = Math.max(0, Math.min(player.getDuration() - 1, player.getCurrentTime() + Number(b.dataset.skip)));
+          player.seekTo(to, true);
+        });
+      },
       onStateChange: (e) => {
-        if(e.data === YT.PlayerState.PLAYING) $("videoStatus").textContent = "再生中… 最後まで見ると署名できます。";
-        if(e.data === YT.PlayerState.ENDED){ window.__videoDone(); btn.disabled = false; btn.textContent = "同意して署名する"; $("videoStatus").textContent = "✅ 最後まで見ました。下に署名して「同意して署名する」を押してください。"; $("signBox").scrollIntoView({behavior:"smooth"}); }
+        if(e.data === YT.PlayerState.PLAYING) $("videoStatus").textContent = "再生中… 倍速や飛ばし見もできます。署名はいつでもできます。";
+        if(e.data === YT.PlayerState.ENDED){ window.__videoDone(); $("videoStatus").textContent = "✅ 最後まで見ました。下に署名して「同意して署名する」を押してください。"; $("signBox").scrollIntoView({behavior:"smooth"}); }
       },
       onError: () => { $("videoStatus").textContent = "⚠ 動画を読み込めませんでした。ページを開き直すか、甲にご連絡ください。"; }
     }});
