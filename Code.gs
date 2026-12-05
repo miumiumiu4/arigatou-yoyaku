@@ -74,6 +74,12 @@ function doPost(e) {
     if (d.kind === "contract_sign")   return json_(Object.assign({ ok: true }, handleContractSign_(d)));
     if (d.kind === "contract_edelivery") return json_(Object.assign({ ok: true }, handleContractEdelivery_(d)));
     if (d.kind === "contract_status") return json_(Object.assign({ ok: true }, handleContractStatus_(d)));
+    // 2026-11-29 点検：画面にはあるのに入口がなかった3つ（申込み・甲の確認と署名・確認コード送信）
+    if (d.kind === "contract_apply")       return route_("handleContractApply_", d);        // apply.html
+    if (d.kind === "contract_review_sign") return route_("handleContractReviewSign_", d);   // contract.html?review=…
+    if (d.kind === "contract_otp_send")    return route_("handleContractOtpSend_", d);      // contract.html の「確認コードを送る」
+    // 知らない kind が予約として記録され、お客様に予約受付のメールが飛ぶのをふせぐ
+    if (d.kind && d.kind !== "recruit") return json_({ ok: false, error: "この受付はまだ準備中です（" + String(d.kind).slice(0, 40) + "）" });
     const res = d.kind === "recruit" ? handleRecruit_(d) : handleBooking_(d);
     return json_({ ok: true, id: res.id });
   } catch (err) {
@@ -88,11 +94,39 @@ function doGet(e) {
     try { return json_(Object.assign({ ok: true }, handleContractGet_(p.id, p.t))); }
     catch (err) { return json_({ ok: false, error: String(err.message || err) }); }
   }
+  if (p.action === "contract_review_get") return route_("handleContractReviewGet_", p.id, p.k);  // contract.html?review=…
+  if (p.action === "contract_verify")     return route_("handleContractVerify_", p.h);            // verify.html
   return json_({ ok: true, message: "arigatou booking endpoint" });
 }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
+/* 受け口から処理へつなぐ。処理のファイル（ContractApply.gs / ContractEvidence.gs）が
+   Apps Script にまだ貼られていなければ「準備中」と返す（止まらない・予約として記録しない） */
+function route_(name) {
+  const args = Array.prototype.slice.call(arguments, 1);
+  const fn = globalThis[name];
+  if (typeof fn !== "function") return json_({ ok: false, error: "この受付はまだ準備中です" });
+  try { return json_(Object.assign({ ok: true }, fn.apply(null, args))); }
+  catch (err) { return json_({ ok: false, error: String(err.message || err) }); }
+}
+
+/* 読者限定キャンペーンの締め切り（index.html の CONFIG.DEADLINE と同じ日時）。
+   スクリプトプロパティ READER_DEADLINE があればそちらを使う。
+   この GAS は arigatou-booking の予約ページからも使われているので、締め切りを見るのは
+   読者限定ページ（arigatou-yoyaku）から来た予約だけにする。 */
+const READER_DEADLINE_DEFAULT = "2026-09-30T23:59:59+09:00";
+function isReaderCampaign_(d) {
+  return d.campaign === "reader" || /\/arigatou-yoyaku\//.test(String(d.page || ""));
+}
+function readerClosed_(d, now) {
+  if (!isReaderCampaign_(d)) return false;
+  const s = PropertiesService.getScriptProperties().getProperty("READER_DEADLINE") || READER_DEADLINE_DEFAULT;
+  const end = new Date(s);
+  return !isNaN(end.getTime()) && (now || new Date()) > end;
+}
+
 function handleBooking_(d) {
+  if (readerClosed_(d)) throw new Error("読者限定の予約受付は終了しました。今のご予約は https://arigatou-booking.pages.dev/welcome/ からお願いします");
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sh = ensureSheet_(ss, SHEET_BOOK, BOOK_HEADERS);
   const id = "R" + Utilities.formatDate(new Date(), "Asia/Tokyo", "MMdd") + "-" + String(sh.getLastRow()).padStart(3, "0");
